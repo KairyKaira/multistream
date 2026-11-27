@@ -391,6 +391,21 @@
   }
 
   var noticeLocked = false;
+
+  /* Sobald irgendein Player läuft, war die Meldung ein Fehlalarm. */
+  function hideBlockedNotice(){
+    if (!noticeLocked) return;
+    noticeLocked = false;
+    notice.style.display = "none";
+    feeds.forEach(function(f){
+      if (!f.ready && f.tile.classList.contains("blocked")){
+        f.veil.innerHTML = "<b>lädt nicht</b><span>" + f.name
+          + " antwortet nicht – Kanal gelöscht, Name falsch geschrieben "
+          + "oder vom Adblocker geblockt</span>";
+      }
+    });
+  }
+
   function explainBlocked(){
     if (noticeLocked) return;
     noticeLocked = true;
@@ -476,19 +491,37 @@
     } catch(e){ feed.player = null; return; }
     feed.player = p;
 
+    /* Geduldige Probe. Vier Player gleichzeitig brauchen auf einer
+       normalen Leitung gut und gern 20 Sekunden – zu früh zu meckern
+       erzeugt Fehlalarme. */
     clearTimeout(feed.probe);
     feed.probe = setTimeout(function(){
       if (feed.ready) return;
+
+      /* Läuft irgendeine andere Kachel, kann der parent nicht schuld
+         sein – er ist für alle derselbe. Dann liegt es am Kanal. */
+      var anyReady = feeds.some(function(f){ return f.ready; });
       feed.tile.classList.add("blocked");
-      feed.veil.innerHTML = "<b>Einbettung abgelehnt</b>"
-        + "<span>parent: <code>" + parents.join(", ") + "</code></span>";
-      explainBlocked();
-    }, 12000);
+
+      if (anyReady) {
+        feed.veil.innerHTML = "<b>lädt nicht</b><span>" + feed.name
+          + " antwortet nicht – Kanal gelöscht, Name falsch geschrieben "
+          + "oder vom Adblocker geblockt</span>";
+      } else {
+        feed.veil.innerHTML = "<b>Einbettung abgelehnt</b>"
+          + "<span>parent: <code>" + parents.join(", ") + "</code></span>";
+        explainBlocked();
+      }
+
+      /* Ein stiller zweiter Versuch, falls es nur ein Aussetzer war */
+      if (!feed.retried) { feed.retried = true; createPlayer(feed, i); }
+    }, 30000);
 
     p.addEventListener(Twitch.Player.READY, function(){
       feed.ready = true;
       feed.tile.classList.remove("blocked");
       clearTimeout(feed.probe);
+      hideBlockedNotice();
       enforce(feed, i);
     });
     p.addEventListener(Twitch.Player.PLAYING, function(){
@@ -510,6 +543,7 @@
   function watchdog(){
     var now = Date.now();
     feeds.forEach(function(f, i){
+      if (f.starting) return;                       // wartet noch auf seinen Startslot
       if (!f.player){ createPlayer(f, i); return; }
       enforce(f, i);
       if (f.offlineSince && now - f.offlineSince > 180000){
@@ -663,8 +697,12 @@
       var feed = { name:name, tile:tile, mount:mount, veil:veil,
                    player:null, qDone:false, offlineSince:0, ready:false, probe:0 };
       feeds.push(feed);
+      /* Versetzt starten: alle Player gleichzeitig würgen die Leitung ab
+         und lassen die letzten minutenlang hängen. */
       (function(f, idx, hitEl){
-        createPlayer(f, idx);
+        f.starting = true;
+        setTimeout(function(){ f.starting = false; createPlayer(f, idx); },
+                   Math.min(idx * 450, 5000));
         if (hitEl) hitEl.addEventListener("click", function(){ setActive(idx, true); });
       })(feed, feeds.length - 1, tile.querySelector(".click"));
     }
