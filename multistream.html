@@ -2,157 +2,263 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Multistream</title>
 <style>
   :root{
-    --bg:#0e0e11;
-    --panel:#17171d;
-    --line:#2a2a34;
-    --text:#e8e8ef;
-    --muted:#9a9aab;
-    --accent:#9147ff;
-    --gap:8px;
+    --bg:#0e0e11; --panel:#17171d; --line:#2a2a34;
+    --text:#e8e8ef; --muted:#9a9aab; --accent:#9147ff;
+    --gap:8px; --bar:48px; --chatw:340px;
   }
   *{box-sizing:border-box}
   html,body{height:100%;margin:0}
   body{
-    background:var(--bg);
-    color:var(--text);
+    background:var(--bg); color:var(--text);
     font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-    overflow:hidden;
+    overflow:hidden; -webkit-text-size-adjust:100%;
   }
   body.transparent{background:transparent}
+  button{font:inherit;cursor:pointer}
 
-  /* ---------- Stage ---------- */
+  /* ---------------- Gerüst ---------------- */
+  #app{display:flex;height:100%;width:100%}
+  #main{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
+
+  #bar{
+    flex:0 0 auto;height:var(--bar);
+    display:flex;align-items:center;gap:8px;
+    padding:0 10px;background:var(--panel);
+    border-bottom:1px solid var(--line);
+    overflow-x:auto;scrollbar-width:none;
+  }
+  #bar::-webkit-scrollbar{display:none}
+  .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;flex:0 0 auto}
+  .seg button{
+    padding:7px 13px;background:transparent;color:var(--muted);
+    border:0;white-space:nowrap;
+  }
+  .seg button.on{background:var(--accent);color:#fff}
+  .btn{
+    padding:7px 12px;background:#23232c;color:var(--text);
+    border:1px solid var(--line);border-radius:7px;white-space:nowrap;flex:0 0 auto;
+  }
+  .btn:hover{background:#2c2c37}
+  .btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  #bar select{
+    width:auto;                /* nicht die 100% aus dem Konfigurator erben */
+    padding:7px 9px;background:#101016;color:var(--text);
+    border:1px solid var(--line);border-radius:7px;font:inherit;flex:0 0 auto;
+  }
+  .spacer{flex:1 1 auto;min-width:4px}
+  #now{
+    color:var(--muted);font-size:12.5px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;
+    flex:0 1 auto;min-width:0;   /* weicht den Knoepfen, statt sie zu verdraengen */
+  }
+  #now b{color:var(--text)}
+  #now.call{color:#c9b2ff}
+
+  /* ---------------- Bühne ---------------- */
   #stage{
-    position:fixed; inset:0;
-    display:flex; flex-wrap:wrap;
-    align-content:center; justify-content:center;
-    gap:var(--gap);
-    padding:var(--gap);
+    flex:1 1 auto;position:relative;
+    display:flex;flex-wrap:wrap;gap:var(--gap);
+    align-content:center;justify-content:center;
+    padding:var(--gap);overflow-y:auto;overflow-x:hidden;
   }
+  body.obs #stage{align-content:center}
+
   .tile{
-    position:relative;
-    background:#000;
-    border-radius:6px;
-    overflow:hidden;
-    box-shadow:0 2px 12px rgba(0,0,0,.45);
+    position:relative;background:#000;border-radius:7px;overflow:hidden;
+    box-shadow:0 2px 12px rgba(0,0,0,.45);flex:0 0 auto;
   }
+  .tile.active{order:-2}
+  /* Zeilenumbruch hinter der grossen Kachel, damit die kleinen
+     eine eigene Leiste bilden statt danebenzurutschen */
+  #brk{order:-1;flex:0 0 100%;height:0;display:none}
+  body.focusmode #brk{display:block}
   body.transparent .tile{box-shadow:none}
   .tile iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  .tile .label{
-    position:absolute; left:8px; bottom:8px;
-    padding:3px 9px;
-    background:rgba(0,0,0,.72);
-    border-radius:4px;
-    font-size:13px; font-weight:600; letter-spacing:.2px;
-    pointer-events:none;
-    text-shadow:0 1px 2px rgba(0,0,0,.6);
-    z-index:3;
-  }
-  .tile.audio .label::after{content:" 🔊";}
-  .tile.audio{outline:2px solid var(--accent); outline-offset:-2px}
 
-  /* leere Plätze */
+  /* Klickfläche – nur auf nicht gewählten Kacheln, damit die
+     gewählte ihre eigenen Player-Bedienelemente behält */
+  .tile .click{position:absolute;inset:0;z-index:4;cursor:pointer}
+  .tile.active .click{display:none}
+  .tile .click:hover{box-shadow:inset 0 0 0 2px var(--accent)}
+
+  .tile .label{
+    position:absolute;left:8px;bottom:8px;z-index:5;
+    padding:3px 9px;background:rgba(0,0,0,.75);border-radius:5px;
+    font-size:13px;font-weight:600;pointer-events:none;
+    max-width:calc(100% - 100px);overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;
+  }
+  .tile.active{outline:2px solid var(--accent);outline-offset:-2px}
+  .tile.active .label::after{content:" 🔊"}
+  body.silent .tile.active .label::after{content:" 🔇"}
+
+  .tile .out{
+    position:absolute;right:8px;bottom:8px;z-index:6;
+    padding:3px 9px;border-radius:5px;
+    background:rgba(0,0,0,.75);color:var(--muted);
+    font-size:12px;text-decoration:none;
+  }
+  .tile .out:hover{background:var(--accent);color:#fff}
+
   .tile.empty{
-    background:rgba(255,255,255,.035);
-    border:1px dashed var(--line);
-    display:flex; align-items:center; justify-content:center;
-    color:var(--muted); font-size:12px; letter-spacing:.5px;
-    box-shadow:none;
+    background:rgba(255,255,255,.035);border:1px dashed var(--line);
+    display:flex;align-items:center;justify-content:center;
+    color:var(--muted);font-size:12px;box-shadow:none;
   }
   .tile.empty.blank{background:transparent;border:0;color:transparent}
 
-  /* Offline-Schleier über einem Player */
-  .tile .veil{
-    position:absolute; inset:0; z-index:2;
-    display:none;
-    align-items:center; justify-content:center;
-    flex-direction:column; gap:4px;
-    background:rgba(8,8,11,.88);
-    color:var(--muted); font-size:12px; letter-spacing:.5px;
+  .veil{
+    position:absolute;inset:0;z-index:3;display:none;
+    align-items:center;justify-content:center;flex-direction:column;gap:4px;
+    background:rgba(8,8,11,.9);color:var(--muted);font-size:12px;
+    padding:10px;text-align:center;
   }
-  .tile.offline .veil{display:flex}
-  .tile .veil b{color:var(--text);font-size:13px;letter-spacing:.2px}
+  .tile.offline .veil,.tile.blocked .veil{display:flex}
+  .veil b{color:var(--text);font-size:13px}
+  .tile.blocked .veil b{color:#ffb86b}
+  .veil code{
+    background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px;
+    font:11px ui-monospace,Menlo,Consolas,monospace;color:#c9c9d6;
+  }
 
-  /* Startmeldung */
+  /* ---------------- Chat ---------------- */
+  #chat{
+    flex:0 0 var(--chatw);width:var(--chatw);
+    display:none;flex-direction:column;
+    background:#0b0b0e;border-left:1px solid var(--line);
+  }
+  body.chat #chat{display:flex}
+  #chathead{
+    flex:0 0 auto;height:var(--bar);display:flex;align-items:center;
+    gap:8px;padding:0 10px;border-bottom:1px solid var(--line);
+    background:var(--panel);
+  }
+  #chatwho{flex:1;font-size:13px;font-weight:600;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  #chathead button{
+    background:transparent;border:0;color:var(--muted);
+    font-size:16px;padding:4px 8px;border-radius:5px;
+  }
+  #chathead button:hover{background:#23232c;color:var(--text)}
+  #chatframe{flex:1 1 auto;width:100%;border:0;background:#0b0b0e}
+
+  /* ---------------- Schmale Bildschirme ---------------- */
+  @media (max-width:760px){
+    :root{--bar:52px}
+    #chat{
+      position:fixed;inset:0;z-index:60;width:100%;flex-basis:100%;
+      border-left:0;
+    }
+    #now{display:none}          /* Platz fuer die Knoepfe; 🔇 steht auf der Kachel */
+    .btn,.seg button{padding:8px 11px}
+  }
+
+  /* ---------------- Meldungen ---------------- */
   #notice{
-    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
-    z-index:50; text-align:center;
-    padding:14px 22px; border-radius:8px;
-    background:rgba(10,10,14,.9); border:1px solid var(--line);
-    color:var(--muted); font-size:13px;
-    display:none;
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    z-index:70;max-width:min(660px,88vw);
+    padding:18px 22px;border-radius:10px;
+    background:rgba(10,10,14,.96);border:1px solid var(--line);
+    color:var(--muted);font-size:13px;line-height:1.55;display:none;
   }
+  #notice.plain{text-align:center}
+  #notice b{display:block;color:#ffb86b;font-size:15px;margin-bottom:8px}
+  #notice code{background:#101016;padding:1px 6px;border-radius:4px;
+    font:12px ui-monospace,Menlo,Consolas,monospace;color:#b6a7ff;word-break:break-all}
+  #notice ol{margin:10px 0 0;padding-left:20px}
+  #notice li{margin-bottom:6px}
 
-  /* ---------- Setup ---------- */
-  #setup{
-    position:fixed; inset:0;
-    overflow:auto;
-    background:var(--bg);
-    padding:32px 20px 56px;
-  }
+
+  /* ---------------- Konfigurator ---------------- */
+  #setup{position:fixed;inset:0;overflow:auto;background:var(--bg);padding:32px 20px 56px}
   .wrap{max-width:720px;margin:0 auto}
   h1{font-size:22px;margin:0 0 4px}
   .sub{color:var(--muted);margin:0 0 24px}
-  .card{
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:18px;
-    margin-bottom:16px;
-  }
-  label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
-  input[type=text],select{
-    width:100%; padding:9px 11px;
-    background:#101016; color:var(--text);
-    border:1px solid var(--line); border-radius:6px;
-    font:inherit;
+  .card{background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:18px;margin-bottom:16px}
+  label{display:block;font-size:12px;text-transform:uppercase;
+    letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
+  input[type=text],select,textarea{
+    width:100%;padding:9px 11px;background:#101016;color:var(--text);
+    border:1px solid var(--line);border-radius:6px;font:inherit;
   }
   input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
   .row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
   .row>div{flex:1 1 180px}
   .chan-row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
-  .chan-row .num{
-    flex:0 0 24px; text-align:right;
-    color:var(--muted); font-size:12px;
-    font-variant-numeric:tabular-nums;
-  }
+  .chan-row .num{flex:0 0 24px;text-align:right;color:var(--muted);
+    font-size:12px;font-variant-numeric:tabular-nums}
   .chan-row input{flex:1}
-  button{
-    padding:9px 14px;
-    background:#23232c; color:var(--text);
-    border:1px solid var(--line); border-radius:6px;
-    font:inherit; cursor:pointer;
-  }
-  button:hover{background:#2c2c37}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.primary:hover{filter:brightness(1.1)}
-  #url{
-    width:100%; min-height:72px;
-    background:#101016; border:1px solid var(--line); border-radius:6px;
-    padding:10px; color:#b6a7ff; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;
-    word-break:break-all; resize:vertical;
-  }
+  #url{min-height:72px;color:#b6a7ff;
+    font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;
+    word-break:break-all;resize:vertical}
   .hint{color:var(--muted);font-size:12.5px;margin-top:10px}
   .hint code{background:#101016;padding:1px 5px;border-radius:4px;color:#c9c9d6}
   .warn{color:#ffb86b}
   .actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .pbtn{padding:9px 14px;background:#23232c;color:var(--text);
+    border:1px solid var(--line);border-radius:6px}
+  .pbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  #obsonly{display:none}
+  body.cfg-obs #obsonly{display:block}
 </style>
 </head>
 <body>
 
-<div id="stage"></div>
+<div id="app">
+  <div id="main">
+    <div id="bar">
+      <div class="seg" id="modes">
+        <button data-mode="grid">Raster</button>
+        <button data-mode="focus">Fokus</button>
+      </div>
+      <button class="btn" id="sound">Ton an</button>
+      <div id="now"></div>
+      <div class="spacer"></div>
+      <select id="q" title="Qualität">
+        <option value="auto">Auto</option>
+        <option value="160p30">160p</option>
+        <option value="360p30">360p</option>
+        <option value="480p30">480p</option>
+        <option value="720p60">720p</option>
+        <option value="chunked">Beste</option>
+      </select>
+      <button class="btn" id="chatbtn">Chat</button>
+    </div>
+    <div id="stage"></div>
+  </div>
+
+  <aside id="chat">
+    <div id="chathead">
+      <span id="chatwho"></span>
+      <button id="chatclose" title="Chat schließen">✕</button>
+    </div>
+    <iframe id="chatframe" title="Twitch Chat"></iframe>
+  </aside>
+</div>
+
 <div id="notice"></div>
 
 <div id="setup" hidden>
   <div class="wrap">
-    <h1>Multistream – Browserquelle</h1>
-    <p class="sub">Plätze festlegen, Kanäle eintragen, URL kopieren, in OBS als Browserquelle einfügen.</p>
+    <h1>Multistream einrichten</h1>
+    <p class="sub">Kanäle eintragen, Link kopieren, weitergeben.</p>
 
     <div class="card">
-      <div class="row">
+      <label>Wofür ist der Link?</label>
+      <select id="purpose">
+        <option value="view">Zuschauerseite – zum Teilen</option>
+        <option value="obs">OBS-Browserquelle – fürs eigene Overlay</option>
+      </select>
+      <p class="hint" id="purposehint"></p>
+    </div>
+
+    <div class="card">
+      <div class="row" id="obsonly">
         <div>
           <label>Anzahl Plätze</label>
           <input type="text" id="slots" value="4" inputmode="numeric">
@@ -167,6 +273,7 @@
       </div>
       <label>Twitch-Kanäle</label>
       <div id="chans"></div>
+      <div class="actions"><button class="pbtn" id="add" type="button">+ Kanal</button></div>
       <p class="hint" id="slothint"></p>
     </div>
 
@@ -175,44 +282,35 @@
         <div>
           <label>Qualität</label>
           <select id="quality">
+            <option value="auto">Auto – Zuschauer entscheidet</option>
             <option value="160p30">160p</option>
             <option value="360p30">360p</option>
-            <option value="480p30" selected>480p</option>
+            <option value="480p30">480p</option>
             <option value="720p60">720p60</option>
-            <option value="chunked">Quelle</option>
+            <option value="chunked">Beste</option>
           </select>
         </div>
         <div>
-          <label>Ton von</label>
+          <label>Startansicht</label>
+          <select id="startmode">
+            <option value="focus">Fokus – einer groß</option>
+            <option value="grid">Raster – alle gleich</option>
+          </select>
+        </div>
+        <div>
+          <label>Ton von (nur OBS)</label>
           <select id="audio"></select>
-        </div>
-        <div>
-          <label>Hintergrund</label>
-          <select id="bg">
-            <option value="1">dunkel</option>
-            <option value="0">transparent</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <div>
-          <label>Namen einblenden</label>
-          <select id="labels"><option value="1">ja</option><option value="0">nein</option></select>
-        </div>
-        <div>
-          <label>Abstand (px)</label>
-          <input type="text" id="gap" value="8">
         </div>
       </div>
       <p class="hint" id="cpuhint"></p>
     </div>
 
     <div class="card">
-      <label>Browserquellen-URL</label>
+      <label>Fertiger Link</label>
       <textarea id="url" readonly></textarea>
       <div class="actions">
-        <button class="primary" id="copy" type="button">URL kopieren</button>
-        <button id="open" type="button">Vorschau öffnen</button>
+        <button class="pbtn primary" id="copy" type="button">Link kopieren</button>
+        <button class="pbtn" id="open" type="button">Öffnen</button>
       </div>
       <p class="hint" id="protohint"></p>
     </div>
@@ -225,176 +323,311 @@
   "use strict";
 
   var P = new URLSearchParams(location.search);
-
-  /* Reihenfolge erhalten: NICHT filtern, sonst rutschen Kanäle
-     in die Plätze davor, wenn ein Feld leer bleibt. */
   var channels = P.has("channels")
-    ? P.get("channels").split(",").map(function(s){ return s.trim().toLowerCase(); })
+    ? P.get("channels").split(",").map(function(s){return s.trim().toLowerCase();})
     : [];
+  var filled = channels.filter(Boolean);
 
-  var filled    = channels.filter(Boolean);
-  var quality   = P.get("quality") || "480p30";
-  var audioChan = (P.get("audio") || "").trim().toLowerCase();
-  var showLabel = P.get("labels") !== "0";
-  var gap       = parseInt(P.get("gap"), 10); if (isNaN(gap) || gap < 0) gap = 8;
-  var dark      = P.get("bg") !== "0";
-  var showEmpty = P.get("empty") !== "0";
+  var obsMode = P.get("obs") === "1";
+  var host = location.hostname || "localhost";
+
+  var parents = [];
+  P.getAll("parent").forEach(function(h){
+    h = h.trim().toLowerCase();
+    if (h && parents.indexOf(h) === -1) parents.push(h);
+  });
+  [host, "localhost", "127.0.0.1"].forEach(function(h){
+    if (h && parents.indexOf(h) === -1) parents.push(h);
+  });
 
   var MAX = 16;
-  var slots = parseInt(P.get("slots"), 10);
-  if (isNaN(slots) || slots < 1) slots = channels.length || 1;
-  if (slots > MAX) slots = MAX;
-  if (channels.length > slots) slots = Math.min(channels.length, MAX);
-
+  var app    = document.getElementById("app");
   var stage  = document.getElementById("stage");
   var setup  = document.getElementById("setup");
   var notice = document.getElementById("notice");
-  var host   = location.hostname || "localhost";
 
-  /* Setup zeigen, solange kein einziger Kanal drinsteht. */
-  if (!filled.length) {
-    stage.remove();
-    notice.remove();
-    initSetup();
-    return;
+  /* ---- gespeicherte Vorlieben des Zuschauers ---- */
+  function load(k, d){
+    try { var v = localStorage.getItem("ms_" + k); return v === null ? d : v; }
+    catch(e){ return d; }
+  }
+  function save(k, v){ try { localStorage.setItem("ms_" + k, v); } catch(e){} }
+
+  if (!filled.length) { app.remove(); notice.remove(); initSetup(); return; }
+
+  /* ================= Viewer / OBS ================= */
+
+  var quality = P.get("quality") || (obsMode ? "480p30" : load("quality", "auto"));
+  var mode    = obsMode ? "grid" : (P.get("mode") || load("mode", "focus"));
+  var gap     = parseInt(P.get("gap"), 10); if (isNaN(gap) || gap < 0) gap = 8;
+  var showLbl = P.get("labels") !== "0";
+
+  var slots = channels.length;
+  if (obsMode) {
+    slots = parseInt(P.get("slots"), 10);
+    if (isNaN(slots) || slots < 1) slots = channels.length || 1;
+    if (slots > MAX) slots = MAX;
+    if (channels.length > slots) slots = Math.min(channels.length, MAX);
+    if (P.get("bg") === "0") document.body.classList.add("transparent");
+    document.body.classList.add("obs");
+    document.getElementById("bar").remove();
+    document.getElementById("chat").remove();
   }
 
-  /* ===================== Viewer ===================== */
+  var showEmpty = P.get("empty") !== "0";
+  var fixedAudio = (P.get("audio") || "").trim().toLowerCase();
 
+  var tiles = [], feeds = [];
+  var active = 0;
+  var soundOn = obsMode ? !!fixedAudio : false;
   document.documentElement.style.setProperty("--gap", gap + "px");
-  if (!dark) document.body.classList.add("transparent");
 
-  var tiles = [];   // alle Kacheln, auch leere – für das Layout
-  var feeds = [];   // nur echte Player
-
-  function say(msg){
-    if (!msg) { notice.style.display = "none"; return; }
-    notice.textContent = msg;
-    notice.style.display = "block";
+  function say(m){
+    if (!m){ notice.style.display = "none"; return; }
+    notice.className = "plain"; notice.textContent = m; notice.style.display = "block";
+  }
+  function sayHTML(h){
+    notice.className = ""; notice.innerHTML = h; notice.style.display = "block";
   }
 
-  /* --- Qualität: erst setzen, wenn Twitch die Liste kennt --- */
-  function applyQuality(player){
-    var list;
-    try { list = player.getQualities(); } catch(e){ return false; }
-    if (!list || !list.length) return false;
-
-    var pick = null;
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].group === quality || list[i].name === quality) { pick = list[i].group; break; }
+  var noticeLocked = false;
+  function explainBlocked(){
+    if (noticeLocked) return;
+    noticeLocked = true;
+    if (location.protocol === "file:") {
+      sayHTML("<b>Twitch blockt Einbettungen über file://</b>"
+        + "Die Seite wurde direkt aus dem Ordner geöffnet. Twitch erlaubt das nie."
+        + "<ol><li>Terminal in dem Ordner öffnen, in dem die Datei liegt</li>"
+        + "<li><code>python -m http.server 8080</code> starten</li>"
+        + "<li><code>http://localhost:8080/multistream.html</code> aufrufen</li></ol>");
+      return;
     }
-    /* Kanal bietet die Stufe nicht an -> nächstkleinere nehmen */
+    sayHTML("<b>Twitch hat die Einbettung abgelehnt</b>"
+      + "Die Seite läuft unter <code>" + location.host + "</code>, gemeldet wurde "
+      + "<code>parent=" + parents.join("&amp;parent=") + "</code>."
+      + "<ol><li>IP-Adresse statt Hostname? Twitch mag keine IPs – nimm <code>localhost</code>.</li>"
+      + "<li>Eigene Domain? Dann <code>&amp;parent=deine-domain.de</code> anhängen.</li>"
+      + "<li>Adblocker, der <code>player.twitch.tv</code> blockt? Für diese Seite abschalten.</li></ol>");
+  }
+
+  /* ---------------- Qualität ---------------- */
+  function applyQuality(p){
+    if (quality === "auto") return true;
+    var list; try { list = p.getQualities(); } catch(e){ return false; }
+    if (!list || !list.length) return false;
+    var pick = null;
+    for (var i = 0; i < list.length; i++)
+      if (list[i].group === quality || list[i].name === quality){ pick = list[i].group; break; }
     if (!pick) {
       var want = parseInt(quality, 10);
       if (!isNaN(want)) {
-        var bestH = -1, smallest = null, smallestH = 1e9;
-        for (var j = 0; j < list.length; j++) {
+        var best = -1, sm = null, smh = 1e9;
+        for (var j = 0; j < list.length; j++){
           var h = list[j].height || 0;
-          if (h && h < smallestH) { smallestH = h; smallest = list[j].group; }
-          if (h && h <= want && h > bestH) { bestH = h; pick = list[j].group; }
+          if (h && h < smh){ smh = h; sm = list[j].group; }
+          if (h && h <= want && h > best){ best = h; pick = list[j].group; }
         }
-        if (!pick) pick = smallest;
+        if (!pick) pick = sm;
       }
     }
     if (!pick) return false;
-    try {
-      if (player.getQuality() !== pick) player.setQuality(pick);
-    } catch(e){ return false; }
+    try { if (p.getQuality() !== pick) p.setQuality(pick); } catch(e){ return false; }
     return true;
   }
 
-  function createPlayer(feed){
+  function wantsSound(feed, i){
+    if (obsMode) return feed.name === fixedAudio;
+    return soundOn && i === active;
+  }
+
+  function enforce(feed, i){
+    var p = feed.player; if (!p) return;
+    var m = !wantsSound(feed, i);
+    try {
+      if (p.getMuted() !== m) p.setMuted(m);
+      if (!m && p.getVolume() < 0.5) p.setVolume(1);
+    } catch(e){}
+    if (!feed.qDone) feed.qDone = applyQuality(p);
+    try { if (p.getEnded() || p.getPaused()) p.play(); } catch(e){}
+  }
+
+  function applyAudio(){
+    document.body.classList.toggle("silent", !soundOn);
+    feeds.forEach(function(f, i){ enforce(f, i); });
+    var sb = document.getElementById("sound");
+    if (sb) sb.textContent = soundOn ? "Ton aus" : "Ton an";
+    if (sb) sb.classList.toggle("on", soundOn);
+    updateNow();
+  }
+
+  /* ---------------- Player ---------------- */
+  function createPlayer(feed, i){
     feed.mount.innerHTML = "";
-    feed.qualityDone = false;
-
-    var player;
+    feed.qDone = false;
+    feed.ready = false;
+    var p;
     try {
-      player = new Twitch.Player(feed.mount, {
-        channel:  feed.name,
-        parent:   [host],
-        width:    "100%",
-        height:   "100%",
-        autoplay: true,
-        muted:    feed.name !== audioChan,
-        controls: false
+      p = new Twitch.Player(feed.mount, {
+        channel: feed.name, parent: parents,
+        width:"100%", height:"100%", autoplay:true,
+        muted: true,                    // stumm starten – sonst blockt der Browser
+        controls: !obsMode
       });
-    } catch(e){
-      feed.player = null;
-      return;
+    } catch(e){ feed.player = null; return; }
+    feed.player = p;
+
+    clearTimeout(feed.probe);
+    feed.probe = setTimeout(function(){
+      if (feed.ready) return;
+      feed.tile.classList.add("blocked");
+      feed.veil.innerHTML = "<b>Einbettung abgelehnt</b>"
+        + "<span>parent: <code>" + parents.join(", ") + "</code></span>";
+      explainBlocked();
+    }, 12000);
+
+    p.addEventListener(Twitch.Player.READY, function(){
+      feed.ready = true;
+      feed.tile.classList.remove("blocked");
+      clearTimeout(feed.probe);
+      enforce(feed, i);
+    });
+    p.addEventListener(Twitch.Player.PLAYING, function(){
+      feed.tile.classList.remove("offline");
+      feed.offlineSince = 0;
+      enforce(feed, i);
+    });
+    p.addEventListener(Twitch.Player.ONLINE, function(){
+      feed.tile.classList.remove("offline"); feed.offlineSince = 0;
+    });
+    function down(){
+      feed.tile.classList.add("offline");
+      if (!feed.offlineSince) feed.offlineSince = Date.now();
     }
-    feed.player = player;
-    feed.born   = Date.now();
-
-    player.addEventListener(Twitch.Player.READY, function(){
-      enforce(feed);
-    });
-    player.addEventListener(Twitch.Player.PLAYING, function(){
-      feed.tile.classList.remove("offline");
-      feed.offlineSince = 0;
-      enforce(feed);
-    });
-    player.addEventListener(Twitch.Player.ONLINE, function(){
-      feed.tile.classList.remove("offline");
-      feed.offlineSince = 0;
-    });
-    player.addEventListener(Twitch.Player.OFFLINE, function(){
-      feed.tile.classList.add("offline");
-      if (!feed.offlineSince) feed.offlineSince = Date.now();
-    });
-    player.addEventListener(Twitch.Player.ENDED, function(){
-      feed.tile.classList.add("offline");
-      if (!feed.offlineSince) feed.offlineSince = Date.now();
-    });
+    p.addEventListener(Twitch.Player.OFFLINE, down);
+    p.addEventListener(Twitch.Player.ENDED, down);
   }
 
-  /* Ton und Qualität dürfen nicht einmalig gesetzt werden:
-     Twitch stellt beides nach Werbung gern wieder zurück. */
-  function enforce(feed){
-    var p = feed.player;
-    if (!p) return;
-    var shouldMute = feed.name !== audioChan;
-    try {
-      if (p.getMuted() !== shouldMute) p.setMuted(shouldMute);
-      if (!shouldMute && p.getVolume() < 0.99) p.setVolume(1);
-    } catch(e){}
-    if (!feed.qualityDone) feed.qualityDone = applyQuality(p);
-    try {
-      if (p.getEnded() || p.getPaused()) p.play();
-    } catch(e){}
-  }
-
-  /* Watchdog: alle 10 s nachziehen, hängende Kanäle neu aufbauen. */
   function watchdog(){
     var now = Date.now();
-    for (var i = 0; i < feeds.length; i++) {
-      var feed = feeds[i];
-      if (!feed.player) { createPlayer(feed); continue; }
-      enforce(feed);
-      /* über 3 Minuten offline -> Player einmal frisch aufsetzen,
-         falls die Einbettung den Neustart des Streams verschlafen hat */
-      if (feed.offlineSince && now - feed.offlineSince > 180000) {
-        feed.offlineSince = now;
-        createPlayer(feed);
+    feeds.forEach(function(f, i){
+      if (!f.player){ createPlayer(f, i); return; }
+      enforce(f, i);
+      if (f.offlineSince && now - f.offlineSince > 180000){
+        f.offlineSince = now; createPlayer(f, i);
       }
+    });
+  }
+
+  /* ---------------- Auswahl & Chat ---------------- */
+  function setActive(i, fromClick){
+    if (i < 0 || i >= feeds.length) return;
+    active = i;
+    feeds.forEach(function(f, k){ f.tile.classList.toggle("active", k === i); });
+    if (fromClick) soundOn = true;
+    applyAudio();
+    updateNow();
+    updateChat();
+    relayout();
+  }
+
+  function updateNow(){
+    var el = document.getElementById("now");
+    if (!el || !feeds[active]) return;
+    if (!soundOn && feeds.length > 1){
+      el.className = "call";
+      el.textContent = "Klick auf einen Stream für Ton";
+    } else {
+      el.className = "";
+      el.innerHTML = (soundOn ? "Ton: " : "Gewählt: ") + "<b>" + feeds[active].name + "</b>";
     }
   }
 
+  function updateChat(){
+    var fr = document.getElementById("chatframe");
+    if (!fr || !document.body.classList.contains("chat")) return;
+    var name = feeds[active] && feeds[active].name;
+    if (!name || fr.dataset.ch === name) return;
+    fr.dataset.ch = name;
+    fr.src = "https://www.twitch.tv/embed/" + encodeURIComponent(name)
+      + "/chat?darkpopout&parent=" + parents.join("&parent=");
+    document.getElementById("chatwho").textContent = "Chat: " + name;
+  }
+
+  /* ---------------- Layout ---------------- */
+  function relayout(){
+    var n = tiles.length; if (!n) return;
+    var W = stage.clientWidth - gap * 2;
+    var H = stage.clientHeight - gap * 2;
+    if (W <= 0 || H <= 0) return;
+    var narrow = window.innerWidth < 760;
+
+    var focusing = (mode === "focus" && !obsMode && n > 1);
+    document.body.classList.toggle("focusmode", focusing);
+
+    if (focusing) {
+      var sh = Math.max(70, Math.min(narrow ? 90 : 150, H * (narrow ? 0.2 : 0.18)));
+      var sw = sh * 16 / 9;
+      var m  = n - 1;
+      var maxW = (W - gap * (m - 1)) / m;
+      if (sw > maxW){ sw = Math.max(80, maxW); sh = sw * 9 / 16; }
+
+      /* Die Umbruch-Zeile kostet eine zusaetzliche Luecke */
+      var fh = H - sh - gap * 2, fw = fh * 16 / 9;
+      if (fw > W){ fw = W; fh = fw * 9 / 16; }
+
+      tiles.forEach(function(t, i){
+        var big = (i === active);
+        t.style.width  = Math.floor(big ? fw : sw) + "px";
+        t.style.height = Math.floor(big ? fh : sh) + "px";
+      });
+      stage.style.alignContent = "center";
+      return;
+    }
+
+    /* Raster: beste Spaltenzahl suchen */
+    var cols = narrow ? 1 : 0, best = {s:0,w:0,h:0};
+    if (cols === 1) {
+      var w1 = W, h1 = w1 * 9 / 16;
+      tiles.forEach(function(t){
+        t.style.width = Math.floor(w1) + "px";
+        t.style.height = Math.floor(h1) + "px";
+      });
+      stage.style.alignContent = "flex-start";
+      return;
+    }
+    for (var c = 1; c <= n; c++){
+      var r = Math.ceil(n / c);
+      var tw = (W - gap * (c - 1)) / c;
+      var th = (H - gap * (r - 1)) / r;
+      if (tw <= 0 || th <= 0) continue;
+      var s = Math.min(tw / 16, th / 9);
+      if (s > best.s) best = {s:s, w:s * 16, h:s * 9};
+    }
+    if (!best.s) return;
+    tiles.forEach(function(t){
+      t.style.width  = Math.floor(best.w) + "px";
+      t.style.height = Math.floor(best.h) + "px";
+    });
+    stage.style.alignContent = "center";
+  }
+
+  /* ---------------- Aufbau ---------------- */
   function build(){
     say("");
-    for (var s = 0; s < slots; s++) {
+    for (var s = 0; s < slots; s++){
       var name = channels[s];
 
-      if (!name) {
+      if (!name){
+        if (!obsMode) continue;
         var ph = document.createElement("div");
         ph.className = "tile empty" + (showEmpty ? "" : " blank");
         ph.textContent = "frei";
-        stage.appendChild(ph);
-        tiles.push(ph);
+        stage.appendChild(ph); tiles.push(ph);
         continue;
       }
 
       var tile = document.createElement("div");
-      tile.className = "tile" + (name === audioChan ? " audio" : "");
+      tile.className = "tile";
 
       var mount = document.createElement("div");
       mount.style.cssText = "position:absolute;inset:0";
@@ -405,238 +638,247 @@
       veil.innerHTML = "<b>offline</b><span>warte auf Stream …</span>";
       tile.appendChild(veil);
 
-      if (showLabel) {
+      if (showLbl){
         var lab = document.createElement("div");
-        lab.className = "label";
-        lab.textContent = name;
+        lab.className = "label"; lab.textContent = name;
         tile.appendChild(lab);
       }
 
-      stage.appendChild(tile);
-      tiles.push(tile);
+      if (!obsMode){
+        var hit = document.createElement("div");
+        hit.className = "click";
+        hit.title = name + " auswählen";
+        tile.appendChild(hit);
 
-      var feed = {
-        name: name, tile: tile, mount: mount,
-        player: null, qualityDone: false, offlineSince: 0
-      };
+        var out = document.createElement("a");
+        out.className = "out"; out.target = "_blank"; out.rel = "noopener";
+        out.href = "https://www.twitch.tv/" + encodeURIComponent(name);
+        out.textContent = "Twitch ↗";
+        out.title = "Auf Twitch öffnen – dort gibt es Kanalpunkte und Subs";
+        tile.appendChild(out);
+      }
+
+      stage.appendChild(tile); tiles.push(tile);
+
+      var feed = { name:name, tile:tile, mount:mount, veil:veil,
+                   player:null, qDone:false, offlineSince:0, ready:false, probe:0 };
       feeds.push(feed);
-      createPlayer(feed);
+      (function(f, idx, hitEl){
+        createPlayer(f, idx);
+        if (hitEl) hitEl.addEventListener("click", function(){ setActive(idx, true); });
+      })(feed, feeds.length - 1, tile.querySelector(".click"));
     }
 
+    if (!obsMode){
+      var brk = document.createElement("div");
+      brk.id = "brk";
+      stage.appendChild(brk);
+      wireBar();
+      setActive(0, false);
+    }
     relayout();
     addEventListener("resize", relayout);
+    addEventListener("orientationchange", function(){ setTimeout(relayout, 300); });
     setInterval(watchdog, 10000);
   }
 
-  function relayout(){
-    var n = tiles.length;
-    if (!n) return;
-    var W = stage.clientWidth  - gap * 2;
-    var H = stage.clientHeight - gap * 2;
-    if (W <= 0 || H <= 0) return;
+  function wireBar(){
+    var modesEl = document.getElementById("modes");
+    function paintModes(){
+      [].forEach.call(modesEl.children, function(b){
+        b.classList.toggle("on", b.dataset.mode === mode);
+      });
+    }
+    [].forEach.call(modesEl.children, function(b){
+      b.addEventListener("click", function(){
+        mode = b.dataset.mode; save("mode", mode); paintModes(); relayout();
+      });
+    });
+    paintModes();
 
-    var best = {scale:0, w:0, h:0};
-    for (var c = 1; c <= n; c++) {
-      var r  = Math.ceil(n / c);
-      var tw = (W - gap * (c - 1)) / c;
-      var th = (H - gap * (r - 1)) / r;
-      if (tw <= 0 || th <= 0) continue;
-      var sc = Math.min(tw / 16, th / 9);
-      if (sc > best.scale) best = {scale:sc, w:sc * 16, h:sc * 9};
-    }
-    if (!best.scale) return;
-    for (var i = 0; i < tiles.length; i++) {
-      tiles[i].style.width  = Math.floor(best.w) + "px";
-      tiles[i].style.height = Math.floor(best.h) + "px";
-    }
+    document.getElementById("sound").addEventListener("click", function(){
+      soundOn = !soundOn; applyAudio();
+    });
+
+    var qs = document.getElementById("q");
+    qs.value = quality;
+    qs.addEventListener("change", function(){
+      quality = qs.value; save("quality", quality);
+      feeds.forEach(function(f){ f.qDone = false; });
+      feeds.forEach(function(f, i){ enforce(f, i); });
+    });
+
+    document.getElementById("chatbtn").addEventListener("click", function(){
+      var on = document.body.classList.toggle("chat");
+      this.classList.toggle("on", on);
+      if (on) updateChat();
+      relayout();
+    });
+    document.getElementById("chatclose").addEventListener("click", function(){
+      document.body.classList.remove("chat");
+      document.getElementById("chatbtn").classList.remove("on");
+      relayout();
+    });
+    applyAudio();
   }
 
-  /* Nach einem PC-Neustart startet OBS die Browserquelle oft,
-     bevor das Netz da ist – also warten statt schwarz bleiben. */
-  (function waitForTwitch(tries){
-    tries = tries || 0;
-    if (window.Twitch && window.Twitch.Player) { build(); return; }
-    if (tries === 0) say("verbinde mit Twitch …");
-    if (tries > 120) {           // ~60 s
-      say("Twitch nicht erreichbar – neuer Versuch …");
-      setTimeout(function(){ location.reload(); }, 15000);
-      return;
-    }
-    setTimeout(function(){ waitForTwitch(tries + 1); }, 500);
+  if (location.protocol === "file:"){ explainBlocked(); return; }
+
+  (function wait(t){
+    t = t || 0;
+    if (window.Twitch && window.Twitch.Player){ build(); return; }
+    if (t === 0) say("verbinde mit Twitch …");
+    if (t > 120){ say("Twitch nicht erreichbar – neuer Versuch …");
+      setTimeout(function(){ location.reload(); }, 15000); return; }
+    setTimeout(function(){ wait(t + 1); }, 500);
   })(0);
 
-  /* ===================== Setup ===================== */
-
+  /* ================= Konfigurator ================= */
   function initSetup(){
     setup.hidden = false;
-
     var chansEl = document.getElementById("chans");
     var urlEl   = document.getElementById("url");
     var audioEl = document.getElementById("audio");
     var slotsEl = document.getElementById("slots");
-    var hintEl  = document.getElementById("slothint");
+    var hintA   = document.getElementById("slothint");
     var cpuEl   = document.getElementById("cpuhint");
     var protoEl = document.getElementById("protohint");
+    var purpEl  = document.getElementById("purpose");
+    var purpH   = document.getElementById("purposehint");
 
-    /* Namen überleben das Verkleinern der Platzzahl. */
-    var stash = [];
+    var stash = channels.slice(0, MAX);
+    if (!stash.length) stash = ["", "", "", ""];
+    var built = -1;
 
-    /* Vorhandene URL-Parameter als Startwerte übernehmen,
-       damit ein bestehender Link weiterbearbeitet werden kann. */
-    if (channels.length) stash = channels.slice(0, MAX);
-    if (P.has("slots"))   slotsEl.value = String(slots);
-    else if (channels.length) slotsEl.value = String(channels.length);
-    setSel("quality", quality);
-    setSel("empty",   showEmpty ? "1" : "0");
-    setSel("labels",  showLabel ? "1" : "0");
-    setSel("bg",      dark ? "1" : "0");
-    document.getElementById("gap").value = String(gap);
-
-    function setSel(id, val){
-      var el = document.getElementById(id);
-      for (var i = 0; i < el.options.length; i++) {
-        if (el.options[i].value === val) { el.selectedIndex = i; return; }
-      }
-    }
-
+    function isObs(){ return purpEl.value === "obs"; }
     function count(){
+      if (!isObs()) return Math.max(1, Math.min(MAX, stash.length));
       var n = parseInt(slotsEl.value, 10);
       if (isNaN(n) || n < 1) n = 1;
-      if (n > MAX) n = MAX;
-      return n;
+      return Math.min(n, MAX);
     }
-
     function readRows(){
-      var inputs = chansEl.querySelectorAll("input");
-      for (var i = 0; i < inputs.length; i++) stash[i] = inputs[i].value.trim().toLowerCase();
+      var ins = chansEl.querySelectorAll("input");
+      for (var i = 0; i < ins.length; i++) stash[i] = ins[i].value.trim().toLowerCase();
     }
-
-    var builtRows = -1;
-
-    function syncRows(){
+    function rows(force){
       readRows();
       var want = count();
-      /* Nur neu bauen, wenn sich die Zahl wirklich geändert hat –
-         sonst springt beim Tippen der Fokus aus dem Feld. */
-      if (want === builtRows) { hintEl.textContent = hintText(want); return; }
-      builtRows = want;
+      if (!force && want === built){ hintA.textContent = hintTxt(want); return; }
+      built = want;
       chansEl.innerHTML = "";
-      for (var i = 0; i < want; i++) {
-        var row = document.createElement("div");
-        row.className = "chan-row";
-
-        var num = document.createElement("span");
-        num.className = "num";
+      for (var i = 0; i < want; i++){
+        var row = document.createElement("div"); row.className = "chan-row";
+        var num = document.createElement("span"); num.className = "num";
         num.textContent = (i + 1) + ".";
-
-        var inp = document.createElement("input");
-        inp.type = "text";
-        inp.placeholder = "kanalname (frei lassen = Platzhalter)";
+        var inp = document.createElement("input"); inp.type = "text";
+        inp.placeholder = isObs() ? "kanalname (frei lassen = Platzhalter)" : "kanalname";
         inp.value = stash[i] || "";
         inp.addEventListener("input", refresh);
-
-        row.appendChild(num);
-        row.appendChild(inp);
-        chansEl.appendChild(row);
+        row.appendChild(num); row.appendChild(inp); chansEl.appendChild(row);
       }
-      hintEl.textContent = hintText(want);
+      hintA.textContent = hintTxt(want);
     }
-
-    function hintText(n){
-      return n + (n === 1 ? " Platz" : " Plätze")
-        + " – leere Felder bleiben als Platzhalter stehen, damit das Layout "
-        + "gleich bleibt, wenn jemand dazukommt. Maximal " + MAX + ".";
+    function hintTxt(n){
+      return isObs()
+        ? n + " feste Plätze – leere Felder bleiben als Platzhalter stehen, "
+            + "damit das Layout gleich bleibt. Maximal " + MAX + "."
+        : n + " Kanäle. Zuschauer sehen nur, was eingetragen ist. Maximal " + MAX + ".";
     }
+    function val(id){ return document.getElementById(id).value; }
 
     function refresh(){
       readRows();
-      var want = count();
-      var raw  = [];
+      document.body.classList.toggle("cfg-obs", isObs());
+      var want = count(), raw = [];
       for (var i = 0; i < want; i++) raw.push(stash[i] || "");
       var live = raw.filter(Boolean);
 
-      /* Ton-Auswahl neu füllen, Auswahl behalten wenn möglich */
       var prev = audioEl.value;
       audioEl.innerHTML = '<option value="">kein Ton</option>';
-      for (var k = 0; k < live.length; k++) {
-        var o = document.createElement("option");
-        o.value = live[k]; o.textContent = live[k];
+      live.forEach(function(n){
+        var o = document.createElement("option"); o.value = n; o.textContent = n;
         audioEl.appendChild(o);
-      }
+      });
       audioEl.value = live.indexOf(prev) > -1 ? prev : "";
 
       var q = new URLSearchParams();
-      q.set("channels", raw.join(","));
-      q.set("slots", String(want));
-      q.set("quality", val("quality"));
-      if (val("empty")  === "0") q.set("empty", "0");
-      if (audioEl.value)         q.set("audio", audioEl.value);
-      if (val("labels") === "0") q.set("labels", "0");
-      if (val("bg")     === "0") q.set("bg", "0");
-      var g = document.getElementById("gap").value.trim();
-      if (g && g !== "8") q.set("gap", g);
+      q.set("channels", isObs() ? raw.join(",") : live.join(","));
+      if (isObs()){
+        q.set("obs", "1");
+        q.set("slots", String(want));
+        if (val("empty") === "0") q.set("empty", "0");
+        if (audioEl.value) q.set("audio", audioEl.value);
+        q.set("quality", val("quality") === "auto" ? "480p30" : val("quality"));
+      } else {
+        if (val("quality") !== "auto") q.set("quality", val("quality"));
+        if (val("startmode") !== "focus") q.set("mode", val("startmode"));
+      }
 
       var base = location.protocol === "file:"
-        ? location.href.split("?")[0]
-        : location.origin + location.pathname;
+        ? location.href.split("?")[0] : location.origin + location.pathname;
       urlEl.value = base + "?" + q.toString();
 
-      /* CPU-Warnung an der tatsächlichen Last ausrichten.
-         "chunked" ist Quellqualität und kann über 1080p60 liegen. */
-      var q    = val("quality");
-      var h    = q === "chunked" ? 1440 : (parseInt(q, 10) || 1080);
-      var load = live.length * h;
-      var heavy = load > 2400 || live.length > 6;
+      purpH.textContent = isObs()
+        ? "Feste Plätze, keine Bedienelemente, ein fester Ton-Kanal. Für deine eigene Szene."
+        : "Mit Umschalter zwischen Raster und Fokus, ausklappbarem Chat und "
+          + "Twitch-Link pro Stream. Diesen Link gibst du deinen Zuschauern.";
+
+      var qv = val("quality");
+      var h = qv === "chunked" ? 1440 : (qv === "auto" ? 720 : (parseInt(qv, 10) || 1080));
+      var heavy = isObs() && (live.length * h > 2400 || live.length > 6);
       cpuEl.className = "hint" + (heavy ? " warn" : "");
-      cpuEl.textContent = live.length
-        ? (heavy
-            ? live.length + " Streams in " + (q === "chunked" ? "Quellqualität" : q)
-              + " ist viel für eine CPU, die gleichzeitig encodet – 360p oder 480p "
-              + "laufen deutlich ruhiger."
-            : live.length + " Streams in " + q + " – unkritisch.")
-        : "Noch kein Kanal eingetragen.";
+      cpuEl.textContent = !live.length ? "Noch kein Kanal eingetragen."
+        : heavy ? live.length + " Streams in dieser Qualität ist viel für eine CPU, "
+                  + "die gleichzeitig encodet – 360p oder 480p laufen ruhiger."
+        : isObs() ? live.length + " Streams – unkritisch."
+        : "Auto lässt jeden Zuschauer selbst wählen – für eine Zuschauerseite das Richtige.";
 
       document.getElementById("open").disabled = !live.length;
     }
 
-    function val(id){ return document.getElementById(id).value; }
-
-    slotsEl.addEventListener("input", function(){ syncRows(); refresh(); });
+    purpEl.addEventListener("change", function(){ rows(true); refresh(); });
+    slotsEl.addEventListener("input", function(){ rows(); refresh(); });
     slotsEl.addEventListener("change", function(){
-      slotsEl.value = String(count()); syncRows(); refresh();
+      slotsEl.value = String(count()); rows(); refresh();
     });
-    ["quality","audio","bg","labels","gap","empty"].forEach(function(id){
+    document.getElementById("add").addEventListener("click", function(){
+      readRows();
+      if (isObs()){
+        slotsEl.value = String(Math.min(MAX, count() + 1));
+      } else {
+        if (stash.length >= MAX) return;
+        stash.push("");
+      }
+      rows(true); refresh();
+    });
+    ["quality","audio","empty","startmode"].forEach(function(id){
       var el = document.getElementById(id);
       el.addEventListener("change", refresh);
-      el.addEventListener("input", refresh);
     });
-
     document.getElementById("copy").addEventListener("click", function(){
-      var b = this;
-      urlEl.select();
-      try {
-        if (navigator.clipboard) navigator.clipboard.writeText(urlEl.value);
-        else document.execCommand("copy");
-      } catch(e){ document.execCommand("copy"); }
+      var b = this; urlEl.select();
+      try { navigator.clipboard ? navigator.clipboard.writeText(urlEl.value)
+                                : document.execCommand("copy"); }
+      catch(e){ try { document.execCommand("copy"); } catch(e2){} }
       b.textContent = "kopiert ✓";
-      setTimeout(function(){ b.textContent = "URL kopieren"; }, 1500);
+      setTimeout(function(){ b.textContent = "Link kopieren"; }, 1500);
     });
     document.getElementById("open").addEventListener("click", function(){
       if (urlEl.value) window.open(urlEl.value, "_blank");
     });
 
-    if (location.protocol === "file:") {
+    if (location.protocol === "file:"){
       protoEl.className = "hint warn";
-      protoEl.innerHTML = "Die Datei läuft gerade über <code>file://</code> – so blockt Twitch "
-        + "die Einbettung und du siehst nur schwarze Kacheln. Leg die Datei in einen Ordner, "
-        + "starte darin <code>python -m http.server 8080</code> und öffne "
-        + "<code>http://localhost:8080/multistream.html</code>.";
+      protoEl.innerHTML = "Läuft über <code>file://</code> – Twitch blockt das. "
+        + "Lade die Datei auf GitHub Pages oder starte "
+        + "<code>python -m http.server 8080</code> im Ordner.";
     } else {
-      protoEl.innerHTML = "Läuft über <code>" + location.protocol + "//" + host
-        + "</code> – passt. In OBS: Browserquelle, diese URL, 1920×1080.";
+      protoEl.innerHTML = "Läuft über <code>" + location.host + "</code> – passt. "
+        + "Diesen Link kannst du teilen.";
     }
 
-    syncRows();
+    rows(true);
     refresh();
   }
 })();
